@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <title>Zenith Brawler: Boss Edition 👾</title>
+    <style>
+        body { margin: 0; background: #0f172a; color: white; font-family: 'Arial', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        canvas { background: #1e293b; border: 4px solid #38bdf8; border-radius: 12px; cursor: crosshair; transition: transform 0.1s; }
+        .ui { position: absolute; top: 15px; text-align: center; pointer-events: none; width: 100%; }
+        #menu { display: none; position: absolute; background: rgba(15, 23, 42, 0.95); padding: 50px; border-radius: 20px; text-align: center; border: 3px solid #38bdf8; z-index: 20; }
+        button { padding: 15px 40px; font-size: 22px; cursor: pointer; background: #38bdf8; border: none; border-radius: 10px; color: #0f172a; font-weight: bold; }
+        .stat { color: #38bdf8; font-weight: bold; }
+        #bossHealthBar { display: none; width: 400px; height: 20px; background: #444; border: 2px solid white; margin-top: 10px; }
+        #bossFill { width: 100%; height: 100%; background: #c084fc; transition: width 0.2s; }
+    </style>
+</head>
+<body>
+
+    <div class="ui">
+        <h1>ZENITH BRAWLER ⚡️</h1>
+        <p>HP: <span id="hp" class="stat">100</span> | SCORE: <span id="score" class="stat">0</span> | BEST: <span id="best" class="stat">0</span></p>
+        <div id="bossHealthBar" style="margin: 0 auto;"><div id="bossFill"></div></div>
+    </div>
+
+    <div id="menu">
+        <h1 id="mTitle">GAME OVER</h1>
+        <p>Score: <span id="finalScore" class="stat">0</span></p>
+        <button onclick="resetGame()">NOG EEN KEER!</button>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const menu = document.getElementById('menu');
+        const bBar = document.getElementById('bossHealthBar');
+        const bFill = document.getElementById('bossFill');
+
+        let score, health, gameActive, player, bullets, enemies, keys, boss;
+        let highScore = localStorage.getItem('zenithHighscore') || 0;
+        document.getElementById('best').innerText = highScore;
+
+        function resetGame() {
+            score = 0; health = 100; gameActive = true; boss = null;
+            player = { x: 400, y: 250, size: 40, speed: 7 };
+            bullets = []; enemies = []; keys = {};
+            menu.style.display = 'none'; bBar.style.display = 'none';
+            document.getElementById('score').innerText = score;
+            document.getElementById('hp').innerText = health;
+            spawnEnemy();
+        }
+
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+        window.addEventListener('mousedown', (e) => { if(gameActive) fireBullet(e); });
+
+        function fireBullet(e) {
+            const rect = canvas.getBoundingClientRect();
+            const angle = Math.atan2(e.clientY - rect.top - (player.y + 20), e.clientX - rect.left - (player.x + 20));
+            bullets.push({ x: player.x + 20, y: player.y + 20, vx: Math.cos(angle) * 15, vy: Math.sin(angle) * 15, power: 1 });
+        }
+
+        function spawnEnemy() {
+            if(!gameActive || boss) return;
+            enemies.push({ x: Math.random() * 770, y: -30, size: 30, speed: 2 + (score/15) });
+            setTimeout(spawnEnemy, Math.max(300, 1000 - (score * 15)));
+        }
+
+        function spawnBoss() {
+            boss = { x: 350, y: -100, size: 100, hp: 10, maxHp: 10, speed: 2, targetY: 50 };
+            bBar.style.display = 'block';
+        }
+
+        function screenShake() {
+            canvas.style.transform = `translate(${Math.random()*10-5}px, ${Math.random()*10-5}px)`;
+            setTimeout(() => canvas.style.transform = 'translate(0,0)', 100);
+        }
+
+        function update() {
+            if(!gameActive) return;
+
+            // Movement
+            if ((keys['KeyW'] || keys['ArrowUp']) && player.y > 0) player.y -= player.speed;
+            if ((keys['KeyS'] || keys['ArrowDown']) && player.y < canvas.height - player.size) player.y += player.speed;
+            if ((keys['KeyA'] || keys['ArrowLeft']) && player.x > 0) player.x -= player.speed;
+            if ((keys['KeyD'] || keys['ArrowRight']) && player.x < canvas.width - player.size) player.x += player.speed;
+
+            // Boss Logic
+            if(score > 0 && score % 50 === 0 && !boss) spawnBoss();
+            if(boss) {
+                if(boss.y < boss.targetY) boss.y += boss.speed;
+                boss.x += Math.sin(Date.now()/500) * 3;
+            }
+
+            bullets.forEach((b, i) => {
+                b.x += b.vx; b.y += b.vy;
+                if(boss && Math.hypot(b.x - (boss.x + 50), b.y - (boss.y + 50)) < 50) {
+                    boss.hp -= 1; bFill.style.width = (boss.hp / boss.maxHp * 100) + "%";
+                    bullets.splice(i, 1);
+                    if(boss.hp <= 0) {
+                        boss = null; bBar.style.display = 'none'; score += 10; health = Math.min(100, health + 30);
+                        document.getElementById('hp').innerText = health;
+                        document.getElementById('score').innerText = score;
+                        spawnEnemy();
+                    }
+                }
+            });
+
+            enemies.forEach((en, ei) => {
+                const angle = Math.atan2(player.y - en.y, player.x - en.x);
+                en.x += Math.cos(angle) * en.speed; en.y += Math.sin(angle) * en.speed;
+
+                if(Math.hypot(player.x+20 - en.x, player.y+20 - en.y) < 35) {
+                    health -= 15; enemies.splice(ei, 1); screenShake();
+                    document.getElementById('hp').innerText = health;
+                    if(health <= 0) endGame();
+                }
+
+                bullets.forEach((b, bi) => {
+                    if(Math.hypot(b.x - en.x, b.y - en.y) < 25) {
+                        enemies.splice(ei, 1); bullets.splice(bi, 1);
+                        score++; document.getElementById('score').innerText = score;
+                    }
+                });
+            });
+        }
+
+        function endGame() {
+            gameActive = false;
+            if(score > highScore) { highScore = score; localStorage.setItem('zenithHighscore', highScore); }
+            document.getElementById('finalScore').innerText = score;
+            menu.style.display = 'block';
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#38bdf8"; ctx.fillRect(player.x, player.y, player.size, player.size);
+            if(boss) { ctx.fillStyle = "#c084fc"; ctx.fillRect(boss.x, boss.y, boss.size, boss.size); }
+            ctx.fillStyle = "white"; bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI*2); ctx.fill(); });
+            ctx.fillStyle = "#f87171"; enemies.forEach(en => ctx.fillRect(en.x, en.y, en.size, en.size));
+            requestAnimationFrame(draw);
+        }
+
+        resetGame();
+        setInterval(update, 1000/60);
+        draw();
+    </script>
+</body>
+</html>
